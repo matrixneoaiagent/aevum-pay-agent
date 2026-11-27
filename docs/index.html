@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Aevum Pay — invoices for humans and agents</title>
+    <meta
+      name="description"
+      content="Create, pay, cancel and refund tUSD8 invoices on the Aevum testnet. A simple web UI for humans and a JSON CLI for agents."
+    />
+    <meta name="theme-color" content="#080d0b" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230b1210'/%3E%3Cpath d='M9 21.5 16 8l7 13.5h-4.2L16 15.7l-2.8 5.8H9Z' fill='%237cf0b3'/%3E%3C/svg%3E" />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="backdrop" aria-hidden="true"></div>
+
+    <header class="topbar">
+      <a class="brand" href="./" aria-label="Aevum Pay home">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 32 32" width="30" height="30" fill="none">
+            <rect x="1" y="1" width="30" height="30" rx="9" stroke="currentColor" stroke-opacity=".22" />
+            <path d="M9 21.5 16 8l7 13.5h-4.2L16 15.7l-2.8 5.8H9Z" fill="currentColor" />
+          </svg>
+        </span>
+        <span class="brand-text">Aevum <b>Pay</b></span>
+      </a>
+
+      <div class="topbar-right">
+        <span id="network-pill" class="pill" title="Connected network">
+          <span class="pill-dot"></span>
+          <span id="network-label">Aevum Testnet</span>
+          <span class="pill-chain" id="network-chain">44005</span>
+        </span>
+        <button id="switch-network" class="btn ghost sm hidden" type="button">Switch network</button>
+
+        <div id="balance-chip" class="balance-chip hidden" title="Your tUSD8 balance">
+          <span class="balance-dot"></span>
+          <span id="balance-value">0</span>
+          <span class="balance-symbol" id="balance-symbol">tUSD8</span>
+        </div>
+
+        <button id="connect" class="btn primary sm" type="button">Connect wallet</button>
+      </div>
+    </header>
+
+    <div id="config-banner" class="banner warn hidden" role="status">
+      <strong>Contract not configured.</strong>
+      <span>
+        Paste the deployed AevumPay address into <code>web/config.js</code> (or run
+        <code>deploy/deploy.sh</code>). Reads are disabled until then.
+      </span>
+    </div>
+
+    <div id="wallet-banner" class="banner info hidden" role="status">
+      <strong>No wallet detected.</strong>
+      <span>
+        You can still look up invoices in read-only mode. To create or pay, install an
+        injected wallet such as MetaMask, Rabby or Frame.
+      </span>
+    </div>
+
+    <main>
+      <section class="hero">
+        <p class="eyebrow"><span></span> Aevum Builder Challenge #1</p>
+        <h1>Invoices that settle<br /><em>at the speed of software.</em></h1>
+        <p class="lede">
+          Aevum Pay turns a tUSD8 transfer into a receipt with rules: a merchant creates an
+          invoice, a payer settles it, and only the merchant can cancel or refund. No admin
+          keys. No custody surprises. The same contract speaks to a web UI and to an agent CLI.
+        </p>
+        <div class="hero-meta">
+          <span><i class="dot green"></i> tUSD8 · 6 decimals</span>
+          <span><i class="dot gold"></i> Chain 44005</span>
+          <span><i class="dot blue"></i> MIT licensed</span>
+        </div>
+      </section>
+
+      <div class="workspace">
+        <!-- ------------------------------------------------------------------
+             Merchant console
+        ------------------------------------------------------------------- -->
+        <section class="panel" aria-labelledby="merchant-title">
+          <div class="panel-head">
+            <div>
+              <p class="panel-kicker">01 · Merchant</p>
+              <h2 id="merchant-title">Create an invoice</h2>
+            </div>
+            <span class="chip soft">on-chain memo</span>
+          </div>
+
+          <form id="create-form" class="form" novalidate>
+            <label class="field">
+              <span class="field-label">Amount</span>
+              <span class="input-wrap">
+                <input
+                  id="amount"
+                  name="amount"
+                  inputmode="decimal"
+                  autocomplete="off"
+                  placeholder="0.00"
+                  aria-describedby="amount-help"
+                  required
+                />
+                <span class="suffix">tUSD8</span>
+              </span>
+              <span id="amount-help" class="field-help">Up to 6 decimal places.</span>
+            </label>
+
+            <label class="field">
+              <span class="field-label">Memo <em>optional</em></span>
+              <input
+                id="memo"
+                name="memo"
+                maxlength="512"
+                autocomplete="off"
+                placeholder="Landing page sprint, week 48"
+              />
+            </label>
+
+            <label class="field">
+              <span class="field-label">Due date <em>optional</em></span>
+              <input id="due" name="due" type="datetime-local" />
+              <span class="field-help">Leave empty for an invoice that never expires.</span>
+            </label>
+
+            <button id="create-btn" class="btn primary wide" type="submit" disabled>
+              Create invoice
+            </button>
+            <p id="create-hint" class="form-hint">Connect a wallet to create invoices.</p>
+          </form>
+
+          <div class="divider"></div>
+
+          <div class="list-head">
+            <h3>My invoices</h3>
+            <button id="refresh-invoices" class="btn ghost xs" type="button" title="Refresh list">
+              Refresh
+            </button>
+          </div>
+          <div id="my-invoices" class="invoice-list" aria-live="polite">
+            <div class="empty small">
+              <p>Connect your wallet to see invoices you created.</p>
+            </div>
+          </div>
+        </section>
+
+        <!-- ------------------------------------------------------------------
+             Payer console
+        ------------------------------------------------------------------- -->
+        <section class="panel" aria-labelledby="payer-title">
+          <div class="panel-head">
+            <div>
+              <p class="panel-kicker">02 · Payer</p>
+              <h2 id="payer-title">Pay an invoice</h2>
+            </div>
+            <span class="chip soft">approve + settle</span>
+          </div>
+
+          <form id="lookup-form" class="lookup">
+            <label class="field inline">
+              <span class="field-label sr-only">Invoice id</span>
+              <span class="input-wrap">
+                <span class="prefix">#</span>
+                <input
+                  id="invoice-id"
+                  name="invoice-id"
+                  inputmode="numeric"
+                  autocomplete="off"
+                  placeholder="Invoice id, e.g. 1"
+                />
+              </span>
+            </label>
+            <button class="btn secondary" type="submit">Load invoice</button>
+          </form>
+
+          <div id="invoice-detail" class="detail" aria-live="polite">
+            <div class="empty">
+              <div class="empty-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.5">
+                  <path d="M6 3h9l3 3v15l-3-2-3 2-3-2-3 2V3Z" />
+                  <path d="M9 8h6M9 12h6" />
+                </svg>
+              </div>
+              <p>Enter an invoice id to see the amount, memo and status.</p>
+              <p class="muted small">Tip: open a shared link like <code>?invoice=1</code>.</p>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- ------------------------------------------------------------------
+           Agent story
+      ------------------------------------------------------------------- -->
+      <section class="agent-card" aria-labelledby="agent-title">
+        <div class="agent-copy">
+          <p class="panel-kicker">03 · Agent</p>
+          <h2 id="agent-title">The same workflow, from a terminal</h2>
+          <p>
+            <code>agent/pay-agent.mjs</code> is a zero-dependency Node CLI. It signs EIP-155
+            transactions locally, auto-approves tUSD8 when needed, and prints one JSON receipt
+            per command — ready for a cron job, a worker or another agent.
+          </p>
+          <ul class="agent-points">
+            <li>No npm install, no API keys, no custody service.</li>
+            <li>Reads the chain id and refuses to sign on the wrong network.</li>
+            <li>Every receipt carries a tx hash and an explorer link.</li>
+          </ul>
+        </div>
+        <div class="agent-code">
+          <div class="code-head">
+            <span class="dots"><i></i><i></i><i></i></span>
+            <span>terminal</span>
+            <button id="copy-agent" class="btn ghost xs" type="button">Copy</button>
+          </div>
+          <pre id="agent-snippet"><code><span class="c"># create an invoice</span>
+node agent/pay-agent.mjs create \
+  --amount 2.5 --memo "Landing page sprint" --due-in 7d
+
+<span class="c"># settle it (auto-approves tUSD8)</span>
+node agent/pay-agent.mjs pay --id 1
+
+<span class="c"># machine-readable status</span>
+node agent/pay-agent.mjs status --id 1</code></pre>
+        </div>
+      </section>
+
+      <section class="facts" aria-label="Contract facts">
+        <div class="fact">
+          <span class="fact-label">Contract</span>
+          <a id="contract-link" class="mono" href="#" target="_blank" rel="noopener">not configured</a>
+        </div>
+        <div class="fact">
+          <span class="fact-label">Settlement token</span>
+          <a id="token-link" class="mono" href="#" target="_blank" rel="noopener">0x4565…3483</a>
+        </div>
+        <div class="fact">
+          <span class="fact-label">Network</span>
+          <span class="mono">Aevum Testnet · 44005 · tUSD8</span>
+        </div>
+        <div class="fact">
+          <span class="fact-label">Trust model</span>
+          <span class="mono">no owner · no proxy · no fees</span>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <span>Aevum Pay Agent · testnet software, no real funds.</span>
+      <span class="footer-links">
+        <a href="https://explorer-test.qday.info" target="_blank" rel="noopener">Explorer</a>
+        <a href="./README.md" hidden>Docs</a>
+        <a href="https://github.com" target="_blank" rel="noopener" hidden>Source</a>
+      </span>
+    </footer>
+
+    <div id="toasts" class="toasts" aria-live="polite" aria-atomic="false"></div>
+
+    <noscript>
+      <div class="banner warn">Aevum Pay needs JavaScript for wallet and contract access.</div>
+    </noscript>
+
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>
