@@ -182,6 +182,11 @@ contract and produce the same on-chain events.
 │   ├── abi.js                  generated from the Foundry artifact
 │   ├── config.js               ← paste the deployed address here
 │   └── test/e2e.mjs            browser end-to-end (optional, needs Chromium)
+├── demo/
+│   ├── signer-bridge.mjs       localhost-only EIP-1193 signer for recording
+│   ├── inject-provider.js      window.ethereum for the recorded page
+│   ├── record-demo.mjs         60–90 s Playwright recording harness
+│   └── README.md               testnet-only usage and security notes
 ├── agent/
 │   ├── pay-agent.mjs           CLI entry point
 │   ├── lib/                    keccak, rlp, secp256k1, abi, rpc, tx, aevum
@@ -448,9 +453,17 @@ Safety properties of the CLI:
 
 ## Demo script (75–90 seconds)
 
+> **Automated recording:** `demo/record-demo.mjs` starts a local EIP-1193
+> signer bridge, serves `web/` itself, drives the full connect → create →
+> approve + pay → Paid → refund → Refunded flow, opens the explorer in a second
+> tab, and writes `demo/video/aevum-pay-demo.webm` plus a JSON summary. See
+> [`demo/README.md`](demo/README.md). The shot list below is the narration
+> guide for that recording (or for a manual take).
+
 **Before recording**
 
-- Contract deployed; `./deploy/set-address.sh` run; `make web` running on port 8080.
+- Contract deployed; `./deploy/set-address.sh` run. For a manual take,
+  `make web` on port 8080; the automated recorder starts its own server.
 - Wallet funded with testnet tQDAY and tUSD8 (5 tUSD8 is plenty); two accounts if you want distinct merchant/payer
   roles (a single account also works — the contract allows self-payment).
 - Terminal at the repo root with `agent/.env` configured, font size ~18, clean prompt.
@@ -461,9 +474,9 @@ Safety properties of the CLI:
 | --- | --- | --- | --- |
 | 0:00–0:07 | Hero | Page top, cursor still | "Invoices today are PDFs and bank transfers. Aevum Pay turns them into on-chain objects with rules." |
 | 0:07–0:15 | Wallet | Click **Connect wallet**, approve | "One click connects and adds Aevum testnet — chain 44005." |
-| 0:15–0:31 | Merchant | Amount `2.5`, memo `Landing page sprint`, due in 7 days, click **Create invoice**, let the toast land | "The merchant writes amount, memo and deadline on-chain. There is no admin key that can rewrite it." |
+| 0:15–0:31 | Merchant | Amount `0.5`, memo `Aevum Pay demo — agent invoice`, click **Create invoice**, let the toast land | "The merchant writes amount and memo on-chain. There is no admin key that can rewrite it." |
 | 0:31–0:38 | Invoice card | Point at **#1**, status **Unpaid**, tx link | "The invoice is a receipt and an API object at the same time." |
-| 0:38–0:45 | Payer | Open `?invoice=1` (or paste id) | "The payer only needs a link." |
+| 0:38–0:45 | Payer | Open `?invoice=N` (or paste the id) | "The payer only needs a link." |
 | 0:45–1:02 | Pay | Click **Approve & pay**, approve twice, status flips to **Paid**, balance drops | "Two signatures: approve exactly the invoice amount, then settle. Funds are held by the contract, not a custodian." |
 | 1:02–1:08 | Explorer | Click the tx toast, show status/from/to, go back | "Every step is a real transaction on chain 44005." |
 | 1:08–1:22 | Terminal | Run `node agent/pay-agent.mjs create --amount 1 --memo "agent invoice"` then `pay --id 2`; JSON receipt scrolls | "The same workflow is one call for an agent. JSON out, auto-approval, explorer links — no SDK, no npm install." |

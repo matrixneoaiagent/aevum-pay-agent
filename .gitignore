@@ -13,6 +13,9 @@ deploy/.env
 *.key
 *.pem
 
+# Demo recordings and local artifacts
+demo/video/
+
 # Dependencies
 node_modules/
 
