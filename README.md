@@ -73,10 +73,11 @@ Fill this table after recording; judges asked for testnet addresses, hashes and 
 | Step | Transaction | Explorer |
 | --- | --- | --- |
 | Deploy `AevumPay` | `0xe7584506a593fbd702a9314d018ce4e5064add9a0be05659a3d9d2a6bdcb4c67` | `https://explorer-test.qday.info/tx/0xe7584506a593fbd702a9314d018ce4e5064add9a0be05659a3d9d2a6bdcb4c67` |
-| Create invoice #1 | `0x9199257b9f746109b758090ce63973591c950297261df1c649b8c5c35b07a857` | `https://explorer-test.qday.info/tx/0x9199257b9f746109b758090ce63973591c950297261df1c649b8c5c35b07a857` |
-| Approve 0.5 tUSD8 | `0x75544a684defc0c3f6db2dfec4fddf52f2ad0684e12cf1ac1714bd8de7befb10` | `https://explorer-test.qday.info/tx/0x75544a684defc0c3f6db2dfec4fddf52f2ad0684e12cf1ac1714bd8de7befb10` |
-| Pay invoice #1 | `0x13cb35b0998b576e5a5103fa7e52a597ddb43eb6d56ada86a82b1811e2b56353` | `https://explorer-test.qday.info/tx/0x13cb35b0998b576e5a5103fa7e52a597ddb43eb6d56ada86a82b1811e2b56353` |
-| Refund invoice #1 (optional) | `0xd2e279a890e387b04d005433c56adcab8c66f715b38f3e8e057fcb59f8cbb351` | `https://explorer-test.qday.info/tx/0xd2e279a890e387b04d005433c56adcab8c66f715b38f3e8e057fcb59f8cbb351` |
+| Create invoice #9 | `0xf297b7b976b10349ce395d73ab9787d889172df24ed33d7eedb96537a5baf7ba` | `https://explorer-test.qday.info/tx/0xf297b7b976b10349ce395d73ab9787d889172df24ed33d7eedb96537a5baf7ba` |
+| Approve 0.25 tUSD8 | `0x9e9853824524e0713d73b7b821cc2b1650338845b2d6e2005adfedb93d2909bd` | `https://explorer-test.qday.info/tx/0x9e9853824524e0713d73b7b821cc2b1650338845b2d6e2005adfedb93d2909bd` |
+| Pay invoice #9 | `0xc5a155de6fa207239157a8197eb0b86f8847185aa4122dfe5a4294a688471e9e` | `https://explorer-test.qday.info/tx/0xc5a155de6fa207239157a8197eb0b86f8847185aa4122dfe5a4294a688471e9e` |
+| Refund invoice #9 | `0x5431b527b6a65de917a9f86a342b20b9564efbc98084be59f04a02ca542929ba` | `https://explorer-test.qday.info/tx/0x5431b527b6a65de917a9f86a342b20b9564efbc98084be59f04a02ca542929ba` |
+| Create invoice #1 (first run) | `0x9199257b9f746109b758090ce63973591c950297261df1c649b8c5c35b07a857` | `https://explorer-test.qday.info/tx/0x9199257b9f746109b758090ce63973591c950297261df1c649b8c5c35b07a857` |
 
 Verification done on-chain before writing any code:
 
