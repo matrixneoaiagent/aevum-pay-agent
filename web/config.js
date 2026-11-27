@@ -18,7 +18,7 @@ export const CONFIG = {
   // PASTE_DEPLOYED_ADDRESS_HERE
   // Replace the zero address with the address printed by deploy/deploy.sh.
   // ---------------------------------------------------------------------
-  contractAddress: "0x0000000000000000000000000000000000000000",
+  contractAddress: "0xd317fa61f125d3dfb67ab40e86d17c0b6a869770",
 
   token: {
     address: "0x456569838f1d43009A91ebA4263147Afd7233483",

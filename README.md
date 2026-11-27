@@ -18,7 +18,7 @@ Built for **Aevum Builder Challenge #1**.
 Chain       44005 (0xABE5)          https://rpc-test.qday.info
 Explorer    Blockscout-compatible   https://explorer-test.qday.info
 Settlement  0x456569838f1d43009A91ebA4263147Afd7233483  (tUSD8, 6 decimals)
-AevumPay    <PASTE_DEPLOYED_ADDRESS>                    (see "Deployed addresses")
+AevumPay    0xd317fa61f125d3dfb67ab40e86d17c0b6a869770  (see "Deployed addresses")
 ```
 
 ---
@@ -63,7 +63,7 @@ web UI and the CLI automatically; this README is the only place that needs the a
 
 | Item | Address | Explorer |
 | --- | --- | --- |
-| **AevumPay** | `<PASTE_DEPLOYED_ADDRESS>` | `https://explorer-test.qday.info/address/<PASTE_DEPLOYED_ADDRESS>` |
+| **AevumPay** | `0xd317fa61f125d3dfb67ab40e86d17c0b6a869770` | `https://explorer-test.qday.info/address/0xd317fa61f125d3dfb67ab40e86d17c0b6a869770` |
 | tUSD8 | `0x456569838f1d43009A91ebA4263147Afd7233483` | https://explorer-test.qday.info/address/0x456569838f1d43009A91ebA4263147Afd7233483 |
 
 ### Demo transactions
@@ -72,11 +72,11 @@ Fill this table after recording; judges asked for testnet addresses, hashes and 
 
 | Step | Transaction | Explorer |
 | --- | --- | --- |
-| Deploy `AevumPay` | `<DEPLOY_TX_HASH>` | `https://explorer-test.qday.info/tx/<DEPLOY_TX_HASH>` |
-| Create invoice #1 | `<CREATE_TX_HASH>` | `https://explorer-test.qday.info/tx/<CREATE_TX_HASH>` |
-| Approve 2.5 tUSD8 | `<APPROVE_TX_HASH>` | `https://explorer-test.qday.info/tx/<APPROVE_TX_HASH>` |
-| Pay invoice #1 | `<PAY_TX_HASH>` | `https://explorer-test.qday.info/tx/<PAY_TX_HASH>` |
-| Refund invoice #1 (optional) | `<REFUND_TX_HASH>` | `https://explorer-test.qday.info/tx/<REFUND_TX_HASH>` |
+| Deploy `AevumPay` | `0xe7584506a593fbd702a9314d018ce4e5064add9a0be05659a3d9d2a6bdcb4c67` | `https://explorer-test.qday.info/tx/0xe7584506a593fbd702a9314d018ce4e5064add9a0be05659a3d9d2a6bdcb4c67` |
+| Create invoice #1 | `0x9199257b9f746109b758090ce63973591c950297261df1c649b8c5c35b07a857` | `https://explorer-test.qday.info/tx/0x9199257b9f746109b758090ce63973591c950297261df1c649b8c5c35b07a857` |
+| Approve 0.5 tUSD8 | `0x75544a684defc0c3f6db2dfec4fddf52f2ad0684e12cf1ac1714bd8de7befb10` | `https://explorer-test.qday.info/tx/0x75544a684defc0c3f6db2dfec4fddf52f2ad0684e12cf1ac1714bd8de7befb10` |
+| Pay invoice #1 | `0x13cb35b0998b576e5a5103fa7e52a597ddb43eb6d56ada86a82b1811e2b56353` | `https://explorer-test.qday.info/tx/0x13cb35b0998b576e5a5103fa7e52a597ddb43eb6d56ada86a82b1811e2b56353` |
+| Refund invoice #1 (optional) | `0xd2e279a890e387b04d005433c56adcab8c66f715b38f3e8e057fcb59f8cbb351` | `https://explorer-test.qday.info/tx/0xd2e279a890e387b04d005433c56adcab8c66f715b38f3e8e057fcb59f8cbb351` |
 
 Verification done on-chain before writing any code:
 
