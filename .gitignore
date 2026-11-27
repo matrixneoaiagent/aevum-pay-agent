@@ -1,0 +1,21 @@
+# Build output
+contracts/out/
+contracts/cache/
+contracts/broadcast/
+
+# Local toolchains and scratch space
+.tools/
+
+# Secrets (never commit)
+.env
+agent/.env
+deploy/.env
+*.key
+*.pem
+
+# Dependencies
+node_modules/
+
+# OS noise
+.DS_Store
+*.log

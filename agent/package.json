@@ -1,0 +1,19 @@
+{
+  "name": "aevum-pay-agent",
+  "version": "1.0.0",
+  "description": "Zero-dependency invoice and settlement agent for tUSD8 on Aevum testnet",
+  "type": "module",
+  "bin": {
+    "aevum-pay": "./pay-agent.mjs"
+  },
+  "scripts": {
+    "start": "node pay-agent.mjs --help",
+    "test": "node test/unit.mjs",
+    "e2e": "node test/e2e-local.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "license": "MIT",
+  "private": true
+}
