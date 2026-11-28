@@ -14,9 +14,8 @@ export const CONFIG = {
     explorerUrl: "https://explorer-test.qday.info",
   },
 
-  // ---------------------------------------------------------------------
-  // PASTE_DEPLOYED_ADDRESS_HERE
-  // Replace the zero address with the address printed by deploy/deploy.sh.
+  // Live Aevum testnet deployment (source verified on Blockscout).
+  // Point the UI elsewhere with: ./deploy/set-address.sh 0x<address>
   // ---------------------------------------------------------------------
   contractAddress: "0xd317fa61f125d3dfb67ab40e86d17c0b6a869770",
 

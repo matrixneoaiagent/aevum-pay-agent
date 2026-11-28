@@ -204,6 +204,7 @@
           <ul class="agent-points">
             <li>No npm install, no API keys, no custody service.</li>
             <li>Reads the chain id and refuses to sign on the wrong network.</li>
+            <li>Refuses over-cap payments before it signs, with <code>MAX_SPEND_TUSD8</code>.</li>
             <li>Every receipt carries a tx hash and an explorer link.</li>
           </ul>
         </div>
@@ -248,9 +249,16 @@ node agent/pay-agent.mjs status --id 1</code></pre>
     <footer class="footer">
       <span>Aevum Pay Agent · testnet software, no real funds.</span>
       <span class="footer-links">
+        <a href="https://github.com/matrixneoaiagent/aevum-pay-agent" target="_blank" rel="noopener">Source</a>
+        <a href="https://github.com/matrixneoaiagent/aevum-pay-agent#readme" target="_blank" rel="noopener">Docs</a>
+        <a href="./demo.mp4" target="_blank" rel="noopener">Demo video (70s)</a>
+        <a
+          href="https://explorer-test.qday.info/address/0xd317fa61f125d3dfb67ab40e86d17c0b6a869770"
+          target="_blank"
+          rel="noopener"
+          >Contract</a
+        >
         <a href="https://explorer-test.qday.info" target="_blank" rel="noopener">Explorer</a>
-        <a href="./README.md" hidden>Docs</a>
-        <a href="https://github.com" target="_blank" rel="noopener" hidden>Source</a>
       </span>
     </footer>
 

@@ -27,15 +27,14 @@ creation, no key export).
 Prerequisites:
 
 - Node.js 20+
-- Playwright available to Node (it is already in the npx cache on this machine;
-  the script finds it automatically). If yours is elsewhere:
-  `PLAYWRIGHT_MODULE=/path/to/node_modules/playwright/index.mjs`
-- Chromium at `/home/kozak/.local/bin/chromium` (override with `DEMO_CHROMIUM`)
+- Playwright available to Node. If it is not resolvable from the repo, set
+  `PLAYWRIGHT_MODULE=/path/to/node_modules/playwright/index.mjs`.
+- Chromium on `PATH` (override with `DEMO_CHROMIUM=/path/to/chromium`)
 - An X display for headful Chromium. `DISPLAY=:0` is the default; the script
   falls back to `:99` if `:0` is not available.
 
 ```bash
-cd /tmp/opencode/qday
+cd aevum-pay-agent
 
 DEMO_PRIVATE_KEY=0x<testnet-key> \
 DISPLAY=:0 \

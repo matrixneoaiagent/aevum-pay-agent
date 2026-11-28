@@ -2,118 +2,191 @@
 
 **Invoices that settle at the speed of software.**
 
-Aevum Pay is an invoice and settlement primitive for **tUSD8** on the **Aevum testnet**
-(chain id `44005`). A merchant creates an invoice with an amount, a memo and an optional
-deadline. A payer settles it with an ERC-20 `transferFrom`. The merchant can cancel an unpaid
-invoice or refund a paid one, and nobody else can.
+An invoice and settlement primitive for **tUSD8** on the **Aevum testnet** (QDay, chain `44005`):
+one verified contract, a web UI for humans, and a zero-dependency CLI for agents.
 
-The same contract is driven by two clients:
+<sub>`Aevum Builder Challenge #1` · [DoraHacks build 52170](https://dorahacks.io/build/52170) · MIT · testnet only</sub>
 
-- **`web/`** — a dependency-light single-page UI for humans (viem via esm.sh, no build step).
-- **`agent/`** — a zero-dependency Node CLI that prints JSON receipts, for agents and cron jobs.
+---
 
-Built for **Aevum Builder Challenge #1**.
+## What you see in 30 seconds
 
+1. **The live app** — <https://matrixneoaiagent.github.io/aevum-pay-agent/?invoice=9> reads invoice **#9** straight from chain 44005: **0.25 tUSD8**, memo `Agent invoice — live demo`, status **Refunded**. No wallet needed to read.
+2. **The demo (70 s)** — a real create → approve → pay → refund cycle with the tx hashes on screen: <https://matrixneoaiagent.github.io/aevum-pay-agent/demo.mp4>
+3. **The contract** — [`0xd317…9770`](https://explorer-test.qday.info/address/0xd317fa61f125d3dfb67ab40e86d17c0b6a869770) is source-verified on Blockscout: 4,010 bytes, runtime hash `0x7e08…78cc`, matching this repo byte for byte.
+4. **The agent** — `AEVUM_PAY_ADDRESS=0xd317fa61f125d3dfb67ab40e86d17c0b6a869770 node agent/pay-agent.mjs status --id 9` prints one JSON receipt; `pay` refuses any invoice above `MAX_SPEND_TUSD8` *before* it signs.
+5. **The proof** — `node scripts/check-deployment.mjs` re-checks 14 facts about the live deployment, keylessly, in about five seconds.
+
+![Aevum Pay web UI showing invoice #9 on Aevum testnet: 0.25 tUSD8, status Refunded, merchant and payer addresses, and the live tUSD8 balance in the header.](docs/screenshot.png)
+
+---
+
+## The problem
+
+Stablecoin payments are fast, but the *invoice* around them is not. A merchant still sends a PDF or a
+chat message, the payer copies an address, and the receipt is a screenshot. Software agents make this
+worse: an agent can move money, but it has no on-chain object that says **who is owed what, for what,
+by when, and what happens if it is wrong**.
+
+Aevum Pay turns the invoice itself into a contract object:
+
+- **Merchant** creates an invoice with an amount, an on-chain memo and an optional deadline.
+- **Payer** settles it with an ERC-20 `transferFrom` — the funds are held by the contract, not a custodian.
+- **Merchant** can cancel an unpaid invoice or refund a paid one, in full, to the recorded payer.
+- **Nobody else** can do any of those things, and no admin key can rewrite an invoice after the fact.
+
+The same contract is driven by two clients: a single-page UI for humans and a JSON CLI for agents and
+cron jobs. Both produce the same events, so an indexer sees one history.
+
+---
+
+## Hackathon requirements → where they are met
+
+The submission page asks for a delivery package. This is the mapping:
+
+| Requirement (hackathon page) | Where it is met |
+| --- | --- |
+| Public GitHub repo, clean readable code | This repository, MIT licensed, small readable history; nothing generated except the vendored `forge-std`, the demo video and one screenshot. |
+| Evidence of Aevum/QDay integration | `AevumPay` deployed on chain `44005`, settles the QDay `tUSD8` token `0x4565…3483`, nine invoices created, all transactions public on Blockscout. |
+| Live deployment or functional prototype | Hosted UI (GitHub Pages) + live testnet contract + a local one-command path (`make web`). No Docker needed. |
+| Video pitch & demo | 70-second recording of the real flow; the 3–5 minute live-call script is in [Demo script](#demo-script-7590-seconds). |
+| Project documentation: problem, architecture, workflows, tech stack | This README: problem above, architecture below, contract reference, agent reference, limitations. |
+| No malicious code | No proxy, no owner, no delegatecall, no external calls except `transfer`/`transferFrom` on the immutable token, no telemetry in the UI or CLI. |
+| All code built during the build window | Every original commit is dated **2026-11-27**, inside 16 Nov – 11 Dec. See [What existed before this hackathon](#what-existed-before-this-hackathon). |
+| Testnet only, test tokens | Chain `44005` only; tUSD8 comes from the QDay faucet. No mainnet deployment, no real funds. |
+
+---
+
+## Judge verification
+
+Five commands, no private key, no mainnet. Expected output is shown as a comment.
+
+```bash
+git clone https://github.com/matrixneoaiagent/aevum-pay-agent
+cd aevum-pay-agent
+
+# 1. Contract suite — 41 tests, offline, no RPC
+cd contracts && forge test -vv | tail -3
+#   Suite result: ok. 41 passed; 0 failed; 0 skipped
+cd ..
+
+# 2. Agent primitives — 23 checks, offline (keccak, secp256k1, ABI, RFC-6979, policy)
+node agent/test/unit.mjs
+#   23 unit checks passed.
+
+# 3. Live deployment — 14 checks, read-only, no key
+node scripts/check-deployment.mjs
+#   14/14 checks passed (9 contract functions).
+#   The live deployment matches this repository.
+
+# 4. CLI end-to-end — deploys the real bytecode to anvil and drives the CLI (34 checks)
+node agent/test/e2e-local.mjs
+#   All 34 end-to-end checks passed.
+
+# 5. Browser end-to-end — anvil + headless Chromium (11 checks)
+node web/test/e2e.mjs
+#   All 11 browser checks passed.
 ```
-Chain       44005 (0xABE5)          https://rpc-test.qday.info
-Explorer    Blockscout-compatible   https://explorer-test.qday.info
-Settlement  0x456569838f1d43009A91ebA4263147Afd7233483  (tUSD8, 6 decimals)
-AevumPay    0xd317fa61f125d3dfb67ab40e86d17c0b6a869770  (see "Deployed addresses")
+
+`make test-all` runs all five in order. The e2e suites deploy the real bytecode to a local anvil chain
+and use a freshly generated key that is never printed or persisted; they are not mocks.
+
+If `forge` is missing: `curl -L https://foundry.paradigm.xyz | bash && foundryup`.
+On NixOS, `nix shell nixpkgs#foundry -c make test` works without installing anything globally.
+
+### Spot-check the live chain with `cast`
+
+```bash
+RPC=https://rpc-test.qday.info
+C=0xd317fa61f125d3dfb67ab40e86d17c0b6a869770
+
+cast call $C "invoiceCount()(uint256)" --rpc-url $RPC
+# 9
+
+cast call $C "getInvoice(uint256)(address,address,uint256,uint64,uint64,uint64,uint8,string)" 9 --rpc-url $RPC
+# 0x83AC14cE92A533C0e20136CeCC109D8b1504Ee21
+# 0x83AC14cE92A533C0e20136CeCC109D8b1504Ee21
+# 250000 [2.5e5]
+# 1795801504 [1.795e9]
+# 0
+# 1795801524 [1.795e9]
+# 3
+# "Agent invoice — live demo"
+```
+
+`3` is `Refunded`. The contract currently holds **0.7 tUSD8** — exactly the sum of the three invoices
+that are `Paid` and not yet refunded (0.25 + 0.20 + 0.25). `scripts/check-deployment.mjs` asserts that
+invariant on every run, which is also a check that one invoice cannot spend another's funds.
+
+### Read-only CLI check with no key
+
+```bash
+AEVUM_PAY_ADDRESS=0xd317fa61f125d3dfb67ab40e86d17c0b6a869770 \
+  node agent/pay-agent.mjs status --id 9
+# {"ok": true, "action": "status", ..., "invoice": {"id": "9", "status": "Refunded", ...}}
 ```
 
 ---
 
-## Operator checklist
+## Safety: what it can and cannot do
 
-The repository is complete and tested. Four steps remain, all requiring a funded testnet key:
+### On-chain authority
 
-0. **Fund** — claim testnet gas + tUSD8 from a human-gated faucet (see
-   [Funding the deployer](#funding-the-deployer-testnet-only)).
-1. **Deploy** — `./deploy/deploy.sh` (reads `deploy/.env`).
-2. **Wire the address** — `./deploy/set-address.sh 0x<deployed>` (updates `web/config.js` and
-   `agent/.env`; it never touches a key).
-3. **Record the demo** — follow the 75-second shot list in [Demo script](#demo-script-7590-seconds).
-
-Everything below can be verified before deploying: `make test`, `make agent-test`, `make e2e`,
-`make e2e-web`.
-
----
-
-## Evidence
-
-| Check | Command | Result |
+| Action | Who may do it | Rule enforced by the contract |
 | --- | --- | --- |
-| Contract test suite | `cd contracts && forge test -vv` | **41 passed, 0 failed, 0 skipped** |
-| Agent crypto/ABI/format tests | `node agent/test/unit.mjs` | **15 passed** |
-| Agent end-to-end (anvil + CLI) | `node agent/test/e2e-local.mjs` | **29 checks passed** |
-| Browser end-to-end (anvil + Chromium) | `node web/test/e2e.mjs` | **11 checks passed** |
-| Deployed bytecode |  `cd contracts && forge build --sizes` | **4,010 bytes** (well under 24 KB) |
-| Fuzz run | included in the suite | 256 runs, no failures |
+| `createInvoice` | anyone | `amount > 0`, memo ≤ 512 bytes, `dueAt` is 0 or in the future |
+| `payInvoice` | anyone | status `Unpaid`, not expired, caller has tUSD8 + allowance |
+| `cancelInvoice` | **merchant only** | status `Unpaid` |
+| `refund` | **merchant only** | status `Paid`; full amount to the recorded payer |
+| Move funds any other way | **nobody** | no owner, no sweep, no withdraw, no proxy, no delegatecall |
+| Change the token | **nobody** | `token` is `immutable`; set once in the constructor |
+| Pause / freeze / blacklist | **nobody in this contract** | no such function (the *token* has its own pause/blacklist — see limitations) |
+| Upgrade the rules | **nobody** | not a proxy; the bytecode is fixed |
+| Take a fee | **nobody** | no fee switch; the contract never keeps a cut |
+| Accept ETH | **nobody** | no `receive`/`fallback`; accidental ETH transfers revert |
 
-The end-to-end suites deploy the real bytecode to a local anvil chain, fund an ephemeral random
-key that is **never printed or persisted**, and then drive the actual CLI and the actual DOM.
-They are not mocks of the application.
+### What the agent can and cannot do
+
+| Agent action | Allowed | Guard |
+| --- | --- | --- |
+| Create an invoice for its own address | yes | `createInvoice` |
+| Pay an invoice | yes, up to the cap | `MAX_SPEND_TUSD8` / `--max-amount`, checked **before** approval, signature or broadcast |
+| Pay above the cap | **no** | exits non-zero with `"type": "policy"`, no transaction, funds untouched |
+| Cancel or refund someone else's invoice | **no** | contract reverts `NotMerchant` |
+| Refund to a different address | **no** | the contract pays the recorded payer only |
+| Spend another invoice's escrow | **no** | refunds transfer exactly the invoice amount; no sweep exists |
+| Change contract rules or fees | **no** | no admin surface exists |
+| Sign on the wrong chain | **no** | reads `eth_chainId` and refuses to sign on a mismatch |
+| Broadcast a transaction that would revert | no (default) | every write is simulated with `eth_call` first; `--dry-run` stops there |
+
+**Blast radius.** The agent key is a hot testnet key. If it leaks, an attacker can spend that wallet's
+tUSD8 up to the configured per-payment cap, and can create/cancel/refund invoices *that it owns*. It
+cannot touch another merchant's invoices, cannot upgrade the contract, and cannot move escrow that
+belongs to other invoices. In production the same pattern extends to a scoped session key with an
+allowance and an expiry, which is on the roadmap.
 
 ---
 
-## Deployed addresses
+## What existed before this hackathon
 
-Fill this table after deployment. `./deploy/set-address.sh` wires the address into the
-web UI and the CLI automatically; this README is the only place that needs the address by hand.
+Full disclosure, because the rules require all code to be built during the build window.
 
-| Item | Address | Explorer |
+| Component | Origin | Notes |
 | --- | --- | --- |
-| **AevumPay** | `0xd317fa61f125d3dfb67ab40e86d17c0b6a869770` | `https://explorer-test.qday.info/address/0xd317fa61f125d3dfb67ab40e86d17c0b6a869770` |
-| tUSD8 | `0x456569838f1d43009A91ebA4263147Afd7233483` | https://explorer-test.qday.info/address/0x456569838f1d43009A91ebA4263147Afd7233483 |
+| `contracts/src/AevumPay.sol` | Written for this challenge, 27 Nov 2026 | Original. No template, no copied contract. |
+| `contracts/src/libraries/SafeERC20.sol`, `interfaces/IERC20.sol` | Written for this challenge | Minimal original reimplementation of the well-known SafeERC20 pattern; not copied from OpenZeppelin. |
+| `contracts/test/*` (41 tests, 3 mocks) | Written for this challenge | Includes the reentrancy and false-return token mocks. |
+| `web/` (UI, hand-written HTML/CSS/JS) | Written for this challenge | No framework, no starter UI, no component library. |
+| `agent/` (CLI + crypto/ABI/RLP/secp256k1) | Written for this challenge from public specifications (EIP-155, EIP-191, RFC 6979, Ethereum ABI) | Zero npm dependencies. |
+| `deploy/`, `demo/`, `scripts/` | Written for this challenge | Recording harness and keyless deployment checker. |
+| `contracts/lib/forge-std` | Vendored upstream dependency | MIT / Apache-2.0, by Foundry. Not our work. |
+| `viem 2.58.8` | Upstream library, loaded from esm.sh at runtime | MIT. A vendored copy exists **only** for deterministic demo recording; the app code is unchanged. |
+| QDay starter kit / docs | Used as a network reference only (chain id, token address, gas notes) | No starter-kit code was copied into this repo. |
+| Demo video | Recorded 27 Nov 2026 on the live testnet | Real transactions; no mockups. |
 
-### Demo transactions
-
-Fill this table after recording; judges asked for testnet addresses, hashes and explorer links.
-
-| Step | Transaction | Explorer |
-| --- | --- | --- |
-| Deploy `AevumPay` | `0xe7584506a593fbd702a9314d018ce4e5064add9a0be05659a3d9d2a6bdcb4c67` | `https://explorer-test.qday.info/tx/0xe7584506a593fbd702a9314d018ce4e5064add9a0be05659a3d9d2a6bdcb4c67` |
-| Create invoice #9 | `0xf297b7b976b10349ce395d73ab9787d889172df24ed33d7eedb96537a5baf7ba` | `https://explorer-test.qday.info/tx/0xf297b7b976b10349ce395d73ab9787d889172df24ed33d7eedb96537a5baf7ba` |
-| Approve 0.25 tUSD8 | `0x9e9853824524e0713d73b7b821cc2b1650338845b2d6e2005adfedb93d2909bd` | `https://explorer-test.qday.info/tx/0x9e9853824524e0713d73b7b821cc2b1650338845b2d6e2005adfedb93d2909bd` |
-| Pay invoice #9 | `0xc5a155de6fa207239157a8197eb0b86f8847185aa4122dfe5a4294a688471e9e` | `https://explorer-test.qday.info/tx/0xc5a155de6fa207239157a8197eb0b86f8847185aa4122dfe5a4294a688471e9e` |
-| Refund invoice #9 | `0x5431b527b6a65de917a9f86a342b20b9564efbc98084be59f04a02ca542929ba` | `https://explorer-test.qday.info/tx/0x5431b527b6a65de917a9f86a342b20b9564efbc98084be59f04a02ca542929ba` |
-| Create invoice #1 (first run) | `0x9199257b9f746109b758090ce63973591c950297261df1c649b8c5c35b07a857` | `https://explorer-test.qday.info/tx/0x9199257b9f746109b758090ce63973591c950297261df1c649b8c5c35b07a857` |
-
-Verification done on-chain before writing any code:
-
-- `eth_chainId` → `0xabe5` = **44005**
-- `tUSD8.name()` → `tUSD8`
-- `tUSD8.decimals()` → `6`
-- latest block base fee → EIP-1559 is live, ~1 s blocks
-
----
-
-## What it does
-
-| Capability | Contract | Web UI | Agent CLI |
-| --- | --- | --- | --- |
-| Create invoice (amount, memo, optional due date) | `createInvoice` | Merchant form | `create` |
-| List a merchant's invoices | `invoiceCount` + `getInvoice` | "My invoices" | `list` |
-| Read one invoice | `getInvoice` | Invoice lookup / `?invoice=N` | `status` |
-| Pay with tUSD8 (approve + `transferFrom`) | `payInvoice` | "Approve & pay" | `pay` (auto-approves) |
-| Cancel while unpaid (merchant only) | `cancelInvoice` | "Cancel" | `cancel` |
-| Refund after payment (merchant only) | `refund` | "Refund" | `refund` |
-| Balances and explorer links | — | header + toasts | `balance`, every receipt |
-| Config/network diagnostics | — | banners + switch button | `doctor` |
-
-Invoice state machine:
-
-```
-                 payInvoice                 refund
-   Unpaid ────────────────────▶ Paid ────────────────────▶ Refunded
-      │
-      │ cancelInvoice (merchant, while unpaid)
-      ▼
-  Cancelled
-```
-
-Expired invoices (`dueAt != 0 && now > dueAt`) cannot be paid, but the merchant can still
-cancel them.
+The five original commits are dated **2026-11-27** (`671e420` → `ddfeadd`), inside the 16 Nov – 11 Dec
+build window. Nothing in this repository predates the hackathon. The contract was deployed once, on
+testnet, and has never been upgraded. This is not a rebrand of another hackathon entry.
 
 ---
 
@@ -130,7 +203,7 @@ cancel them.
    agent  ──────────▶│  agent/pay-agent.mjs                     │
    (cron, worker,    │  zero dependencies: keccak (native/JS),   │
     another agent)   │  ABI, RLP, RFC-6979 secp256k1, EIP-155    │
-                     │  stdout = one JSON receipt per command    │
+                     │  spend policy · stdout = one JSON receipt │
                      └───────────────────┬──────────────────────┘
                                          │
                      ┌───────────────────▼──────────────────────┐
@@ -151,9 +224,22 @@ cancel them.
                      └──────────────────────────────────────────┘
 ```
 
-Why two clients? Because an invoice is an API object as much as it is a document. The web UI
-proves a human can use it; the CLI proves software can. Both speak to the same immutable
-contract and produce the same on-chain events.
+**Invoice state machine**
+
+```
+                 payInvoice                 refund
+   Unpaid ────────────────────▶ Paid ────────────────────▶ Refunded
+      │
+      │ cancelInvoice (merchant, while unpaid)
+      ▼
+  Cancelled
+```
+
+Expired invoices (`dueAt != 0 && now > dueAt`) cannot be paid, but the merchant can still cancel them.
+
+**Why two clients?** An invoice is an API object as much as it is a document. The web UI proves a human
+can use it; the CLI proves software can. Both speak to the same immutable contract and emit the same
+events.
 
 ---
 
@@ -181,22 +267,61 @@ contract and produce the same on-chain events.
 │   ├── styles.css              hand-written, responsive, no framework
 │   ├── app.js                  wallet, contract calls, rendering
 │   ├── abi.js                  generated from the Foundry artifact
-│   ├── config.js               ← paste the deployed address here
-│   └── test/e2e.mjs            browser end-to-end (optional, needs Chromium)
+│   ├── config.js               live deployment address
+│   └── test/e2e.mjs            browser end-to-end (needs Chromium)
+├── docs/                       GitHub Pages copy of web/ + demo.mp4 + screenshot
 ├── demo/
 │   ├── signer-bridge.mjs       localhost-only EIP-1193 signer for recording
 │   ├── inject-provider.js      window.ethereum for the recorded page
-│   ├── record-demo.mjs         60–90 s Playwright recording harness
+│   ├── record-demo.mjs         60–90 s recording harness
 │   └── README.md               testnet-only usage and security notes
 ├── agent/
 │   ├── pay-agent.mjs           CLI entry point
-│   ├── lib/                    keccak, rlp, secp256k1, abi, rpc, tx, aevum
-│   ├── test/unit.mjs           15 fast checks incl. the EIP-155 vector
-│   └── test/e2e-local.mjs      anvil + CLI end-to-end
-├── scripts/export-abi.mjs      regenerates web/abi.js + agent/abi.json
+│   ├── lib/                    keccak, rlp, secp256k1, abi, rpc, tx, policy, aevum
+│   ├── test/unit.mjs           23 fast checks incl. the EIP-155 vector and spend policy
+│   └── test/e2e-local.mjs      anvil + CLI end-to-end (34 checks)
+├── scripts/
+│   ├── export-abi.mjs          regenerates web/abi.js + agent/abi.json
+│   └── check-deployment.mjs    keyless verification of the live deployment
 ├── Makefile
 └── LICENSE                     MIT
 ```
+
+---
+
+## Deployed addresses
+
+| Item | Address | Explorer |
+| --- | --- | --- |
+| **AevumPay** (verified) | `0xd317fa61f125d3dfb67ab40e86d17c0b6a869770` | <https://explorer-test.qday.info/address/0xd317fa61f125d3dfb67ab40e86d17c0b6a869770> |
+| tUSD8 | `0x456569838f1d43009A91ebA4263147Afd7233483` | <https://explorer-test.qday.info/address/0x456569838f1d43009A91ebA4263147Afd7233483> |
+
+- Deployer / demo account: `0x83AC14cE92A533C0e20136CeCC109D8b1504Ee21` (testnet only).
+- Deploy transaction: [`0xe75845…4c67`](https://explorer-test.qday.info/tx/0xe7584506a593fbd702a9314d018ce4e5064add9a0be05659a3d9d2a6bdcb4c67), block 4,276,437, status **ok**.
+- Source verified on Blockscout: solc `0.8.24+commit.e11b9ed9`, EVM `paris`, optimizer **on, 200 runs**.
+
+### Demo transactions (all `ok` on Blockscout)
+
+Invoice **#9** — the flow in the video (0.25 tUSD8):
+
+| Step | Transaction | Block | Explorer |
+| --- | --- | --- | --- |
+| Create | `0xf297b7b976b10349ce395d73ab9787d889172df24ed33d7eedb96537a5baf7ba` | 4,277,671 | [`/tx/0xf297…f7ba`](https://explorer-test.qday.info/tx/0xf297b7b976b10349ce395d73ab9787d889172df24ed33d7eedb96537a5baf7ba) |
+| Approve 0.25 | `0x9e9853824524e0713d73b7b821cc2b1650338845b2d6e2005adfedb93d2909bd` | 4,277,684 | [`/tx/0x9e98…09bd`](https://explorer-test.qday.info/tx/0x9e9853824524e0713d73b7b821cc2b1650338845b2d6e2005adfedb93d2909bd) |
+| Pay | `0xc5a155de6fa207239157a8197eb0b86f8847185aa4122dfe5a4294a688471e9e` | 4,277,691 | [`/tx/0xc5a1…1e9e`](https://explorer-test.qday.info/tx/0xc5a155de6fa207239157a8197eb0b86f8847185aa4122dfe5a4294a688471e9e) |
+| Refund | `0x5431b527b6a65de917a9f86a342b20b9564efbc98084be59f04a02ca542929ba` | 4,277,706 | [`/tx/0x5431…29ba`](https://explorer-test.qday.info/tx/0x5431b527b6a65de917a9f86a342b20b9564efbc98084be59f04a02ca542929ba) |
+
+Invoice **#1** — the first end-to-end run (0.5 tUSD8, expired deadline):
+
+| Step | Transaction | Block |
+| --- | --- | --- |
+| Create | `0x9199257b9f746109b758090ce63973591c950297261df1c649b8c5c35b07a857` | 4,276,490 |
+| Approve 0.5 | `0x75544a684defc0c3f6db2dfec4fddf52f2ad0684e12cf1ac1714bd8de7befb10` | 4,276,495 |
+| Pay | `0x13cb35b0998b576e5a5103fa7e52a597ddb43eb6d56ada86a82b1811e2b56353` | 4,276,498 |
+| Refund | `0xd2e279a890e387b04d005433c56adcab8c66f715b38f3e8e057fcb59f8cbb351` | 4,276,504 |
+
+Verified before writing the contract: `eth_chainId` → `0xabe5` = 44005, `tUSD8.name()` → `tUSD8`,
+`tUSD8.decimals()` → 6, EIP-1559 live, ~1 s blocks.
 
 ---
 
@@ -210,20 +335,16 @@ contract and produce the same on-chain events.
 - Python 3 for the static web server (any static file server works).
 
 ```bash
-git clone <repository> aevum-pay && cd aevum-pay
+git clone https://github.com/matrixneoaiagent/aevum-pay-agent aevum-pay && cd aevum-pay
 
-# Contracts
-cd contracts && forge test -vv        # 41 tests
+cd contracts && forge test -vv    # 41 tests
 cd ..
 
-# Agent primitives (no network needed)
-node agent/test/unit.mjs              # 15 checks
-
-# Full local end-to-end: deploys to anvil, exercises the CLI
-node agent/test/e2e-local.mjs         # 29 checks
+node agent/test/unit.mjs          # 23 checks
+node scripts/check-deployment.mjs # 14 live checks, no key
 ```
 
-Or use the Makefile: `make test`, `make agent-test`, `make e2e`.
+Or use the Makefile: `make test`, `make agent-test`, `make check-deploy`, `make e2e`, `make test-all`.
 
 > **NixOS note:** generic Foundry binaries are dynamically linked and will not run directly.
 > Install Foundry through Nix (`nix shell nixpkgs#foundry -c forge test -vv`) or use the
@@ -267,7 +388,7 @@ Faucets on chain 44005 are human-gated; there is no headless claim path. The pra
 | Faucet | Gives | Notes |
 | --- | --- | --- |
 | [QDay Discord](https://discord.gg/bYPhjmrSfK): join, `#verify`, `/faucet <address>` | **1 tQDAY + 5 tUSD8** | Once per Discord account and address; best path for the demo |
-| https://faucet.qday.info | 5 tQDAY | Cloudflare Turnstile challenge |
+| <https://faucet.qday.info> | 5 tQDAY | Cloudflare Turnstile challenge |
 | Trellis email faucet (same site) | 1 tUSD8 / 24 h | Requires a Trellis wallet account |
 
 5 tUSD8 is enough: the demo invoice is **2.5 tUSD8** and a refund returns it. Deployment costs
@@ -320,11 +441,12 @@ Open `http://localhost:8080`. No build step, no npm install. viem is pinned to
   to `wallet_addEthereumChain` with the Aevum RPC and explorer (error `4902`).
 - If no wallet is installed, the page stays usable in **read-only mode**: invoice lookups work
   over the public RPC; write buttons explain what is missing instead of failing silently.
+- Responsive down to 390 px; the layout was checked at mobile, tablet and desktop widths with
+  no horizontal overflow and no console errors.
 
 **Merchant flow**
 
-1. Enter an amount in tUSD8 (6 decimals), an optional memo (≤512 bytes) and an optional due
-   date.
+1. Enter an amount in tUSD8 (6 decimals), an optional memo (≤512 bytes) and an optional due date.
 2. "Create invoice" simulates, sends, waits for the receipt, decodes the `InvoiceCreated` event
    and shows the new invoice id plus a transaction link.
 3. "My invoices" scans `invoiceCount` backwards (newest 100), filters by the connected merchant
@@ -364,6 +486,7 @@ RLP, RFC-6979 deterministic ECDSA with low-s normalization, EIP-155 transactions
 | `TUSD8_ADDRESS` | `0x4565…3483` | settlement token |
 | `EXPLORER_URL` | `https://explorer-test.qday.info` | links in receipts |
 | `TX_TIMEOUT_MS` | `180000` | receipt wait |
+| `MAX_SPEND_TUSD8` | _unset_ | hard cap for `pay`; over-cap invoices are refused unsigned |
 
 **Commands**
 
@@ -371,16 +494,62 @@ RLP, RFC-6979 deterministic ECDSA with low-s normalization, EIP-155 transactions
 node agent/pay-agent.mjs doctor
 node agent/pay-agent.mjs create --amount 2.5 --memo "Landing page sprint" --due-in 7d
 node agent/pay-agent.mjs pay --id 1
+node agent/pay-agent.mjs pay --id 1 --max-amount 0.5
 node agent/pay-agent.mjs status --id 1
 node agent/pay-agent.mjs list --limit 10
 node agent/pay-agent.mjs balance
 node agent/pay-agent.mjs cancel --id 2
 node agent/pay-agent.mjs refund --id 1
+node agent/pay-agent.mjs policy --id 1
 ```
 
 `--due-in` accepts `30m`, `12h`, `7d`, `2w`; `--due` accepts an ISO date or unix seconds.
 `--memo -` reads the memo from stdin. `--dry-run` simulates with `eth_call` and broadcasts
 nothing. Progress lines go to **stderr**, so stdout is always exactly one JSON object.
+
+### Spend policy: the cap that stops a runaway agent
+
+`pay` compares the invoice amount with `MAX_SPEND_TUSD8` (or `--max-amount`) **before** it reads the
+allowance, signs an approval or broadcasts anything:
+
+```bash
+MAX_SPEND_TUSD8=1 node agent/pay-agent.mjs pay --id 5
+```
+
+```json
+{
+  "ok": false,
+  "error": {
+    "type": "policy",
+    "message": "spend policy: invoice #5 costs 2.5 tUSD8, above the 1 tUSD8 cap (MAX_SPEND_TUSD8). Nothing was signed or broadcast.",
+    "policy": { "capped": true, "allowed": false, "amount": "2.5", "cap": "1", "remaining": "0" }
+  }
+}
+```
+
+`policy --id N` answers the question without attempting a payment, so an orchestrator can decide
+before it asks the signer to do anything:
+
+```bash
+$ MAX_SPEND_TUSD8=0.1 node agent/pay-agent.mjs policy --id 9
+{
+  "ok": true,
+  "action": "policy",
+  "policy": { "capped": true, "cap": "0.1", "source": "MAX_SPEND_TUSD8", ... },
+  "invoice": { "id": "9", "amount": "0.25", "status": "Refunded", ... },
+  "verdict": { "allowed": false, "amount": "0.25", "cap": "0.1", "remaining": "0" }
+}
+```
+
+**Safety properties of the CLI**
+
+- Reads `eth_chainId` and refuses to sign if it differs from `CHAIN_ID`.
+- Enforces the spend cap before any signature; the refusal is a JSON error with `type: "policy"`.
+- Simulates every write with `eth_call` before broadcasting; decodes custom errors such as
+  `InvoiceExpired(1, 1796404800)`.
+- Never logs `PRIVATE_KEY`; errors are returned as JSON with `ok: false`.
+- Approves the **exact** invoice amount, resetting to zero first for USDT-style tokens.
+- Waits for a receipt and fails loudly on `status = 0`.
 
 **Example receipt** (`pay`; values illustrative):
 
@@ -398,57 +567,20 @@ nothing. Progress lines go to **stderr**, so stdout is always exactly one JSON o
   },
   "payer": "0x1111111111111111111111111111111111111111",
   "invoice": {
-    "id": "1",
-    "merchant": "0x2222222222222222222222222222222222222222",
-    "payer": "0x1111111111111111111111111111111111111111",
-    "amount": "2.5",
-    "amountRaw": "2500000",
-    "memo": "Landing page sprint",
-    "status": "Paid",
-    "statusCode": 1,
-    "createdAt": 1795800000,
-    "createdAtIso": "2026-11-27T18:40:00.000Z",
-    "dueAt": 1796404800,
-    "dueAtIso": "2026-12-04T18:40:00.000Z",
-    "paidAt": 1795800300,
-    "paidAtIso": "2026-11-27T18:45:00.000Z",
-    "expired": false,
-    "payable": false
+    "id": "1", "merchant": "0x2222…", "payer": "0x1111…",
+    "amount": "2.5", "amountRaw": "2500000",
+    "memo": "Landing page sprint", "status": "Paid", "statusCode": 1,
+    "createdAt": 1795800000, "createdAtIso": "2026-11-27T18:40:00.000Z",
+    "dueAt": 1796404800, "dueAtIso": "2026-12-04T18:40:00.000Z",
+    "paidAt": 1795800300, "paidAtIso": "2026-11-27T18:45:00.000Z",
+    "expired": false, "payable": false
   },
-  "approval": [
-    {
-      "action": "approve",
-      "amount": "2.5",
-      "amountRaw": "2500000",
-      "tx": {
-        "hash": "0xaaaa…",
-        "explorerUrl": "https://explorer-test.qday.info/tx/0xaaaa…",
-        "blockNumber": 4276001,
-        "gasUsed": "46000",
-        "status": "success"
-      }
-    }
-  ],
-  "tx": {
-    "hash": "0xbbbb…",
-    "explorerUrl": "https://explorer-test.qday.info/tx/0xbbbb…",
-    "from": "0x1111111111111111111111111111111111111111",
-    "blockNumber": 4276002,
-    "gasUsed": "91000",
-    "status": "success"
-  },
+  "policy": { "capped": true, "allowed": true, "amount": "2.5", "cap": "5", "remaining": "2.5" },
+  "approval": [{ "action": "approve", "amount": "2.5", "tx": { "hash": "0xaaaa…", "status": "success" } }],
+  "tx": { "hash": "0xbbbb…", "explorerUrl": "https://explorer-test.qday.info/tx/0xbbbb…", "status": "success" },
   "explorerUrl": "https://explorer-test.qday.info/tx/0xbbbb…"
 }
 ```
-
-Safety properties of the CLI:
-
-- Reads `eth_chainId` and refuses to sign if it differs from `CHAIN_ID`.
-- Simulates every write with `eth_call` before broadcasting; decodes custom errors such as
-  `InvoiceExpired(1, 1796404800)`.
-- Never logs `PRIVATE_KEY`; errors are returned as JSON with `ok: false`.
-- Approves the **exact** invoice amount, resetting to zero first for USDT-style tokens.
-- Waits for a receipt and fails loudly on `status = 0`.
 
 ---
 
@@ -459,7 +591,8 @@ Safety properties of the CLI:
 > approve + pay → Paid → refund → Refunded flow, opens the explorer in a second
 > tab, and writes `demo/video/aevum-pay-demo.webm` plus a JSON summary. See
 > [`demo/README.md`](demo/README.md). The shot list below is the narration
-> guide for that recording (or for a manual take).
+> guide for that recording (or for a manual take, and for the 3–5 minute live
+> call if we are invited to Demo Day).
 
 **Before recording**
 
@@ -484,7 +617,8 @@ Safety properties of the CLI:
 | 1:22–1:30 | Close | Back to the browser; show **Refund** button (optional click) | "Refunds are merchant-only and full. 41 tests, MIT licensed. Aevum Pay." |
 
 If you have 90 seconds, add a refund after 1:22 and say: "Only the merchant can refund, and only
-once — the state machine enforces it."
+once — the state machine enforces it." For Demo Day, add a 30-second segment on the spend cap:
+`pay --id 5 --max-amount 1` → JSON refusal, no transaction.
 
 ---
 
@@ -569,16 +703,27 @@ InvoiceRefunded(uint256 indexed id, address indexed merchant, address indexed pa
   `false`-returning tokens as failures. Tested with `FalseReturnERC20`.
 - **Invoice isolation**: each invoice records its own amount; `refund` transfers exactly that
   amount. The contract never sweeps its balance, so one invoice cannot spend another's funds.
+  `scripts/check-deployment.mjs` asserts this invariant against the live contract.
 - **Deadline semantics**: payable while `block.timestamp <= dueAt`; expired invoices revert with
   `InvoiceExpired`. `dueAt = 0` means no deadline.
 - **Memo bound**: 512 bytes, preventing unbounded storage griefing.
 - **ETH rejected**: no `receive`/`fallback`, so accidental native transfers revert.
+
+**Agent-side controls**
+
+- Dedicated testnet key, never logged, never written by the CLI.
+- Exact-amount approvals; reset-to-zero first for USDT-style tokens.
+- Hard per-payment cap (`MAX_SPEND_TUSD8` / `--max-amount`), enforced before signing.
+- Chain-id check before every write; `eth_call` simulation before every broadcast; `--dry-run`.
+- One JSON object on stdout, so a supervisor can parse and log every action.
 
 **What is deliberately out of scope**
 
 - **Not audited.** Testnet software; do not use with real funds.
 - **Standard ERC-20 only.** Fee-on-transfer or rebasing tokens would break the 1:1 refund
   accounting. tUSD8 is a standard 6-decimal token.
+- **The token itself is upgradeable/pausable.** tUSD8 is a FiatToken-style contract with pause and
+  blacklist powers held by its issuer. Aevum Pay cannot override that, and no design can.
 - **Full refunds only.** No partial refunds, no tipping, no installments.
 - **No on-chain enumeration.** `list` scans `invoiceCount` ids and filters client-side (newest
   100 in the UI, newest 500 in the CLI by default). At production scale this belongs in an
@@ -603,6 +748,38 @@ InvoiceRefunded(uint256 indexed id, address indexed merchant, address indexed pa
   `node scripts/export-abi.mjs`, so the frontend cannot drift from the contract.
 - **Events are the integration surface.** The UI decodes `InvoiceCreated` to learn the new id
   without a second RPC round-trip; indexers can reconstruct every invoice from logs alone.
+- **Every claim is checkable.** `check-deployment.mjs` turns the README's deployment claims into
+  assertions, so a stale address or a changed bytecode fails loudly instead of aging silently.
+
+---
+
+## Path to production
+
+**Who pays.** Merchant teams and agent operators who already settle in stablecoins and want an
+invoice object instead of a spreadsheet: API businesses billing in USDC, agent marketplaces paying
+out task by task, and small merchants who want a shareable payment link with a refund rule.
+
+**Business model.** The contract is free and has no fee switch. Revenue would come from the
+operational layer, not the primitive: a hosted invoice dashboard and API (subscription), an
+indexer/webhook service, and later an optional settlement fee on a *new* contract version that
+merchants opt into. Keeping the base contract fee-free is deliberate — it makes the security story
+simple and the integration cheap.
+
+**Distribution.** QDay mainnet builder program (the challenge's fast track), the QDay Discord, and
+agent frameworks that need a payment primitive. Every integration is a public repo or a public
+invoice, which keeps the funnel measurable.
+
+**Roadmap, in order**
+
+1. **Indexer + webhooks** — remove the 100/500-id client scan and push `InvoicePaid` events.
+2. **Partial refunds and tips** — the most requested merchant feature; new contract version.
+3. **Session keys and scoped allowances** — ERC-4337 smart account with a per-invoice session key,
+   an expiry and the same `MAX_SPEND` policy enforced on-chain instead of in the CLI.
+4. **ERC-8004 identity** — attach a merchant identity record so payers can verify who they pay.
+5. **Mainnet** — after an external audit, on QDay mainnet at launch (February, per the challenge).
+
+**Known risks.** No audit yet; single-token design; no dispute layer; the token issuer can pause or
+blacklist tUSD8, which no payment contract can prevent. These are stated here rather than hidden.
 
 ---
 
@@ -614,21 +791,19 @@ InvoiceRefunded(uint256 indexed id, address indexed merchant, address indexed pa
 # non-contract token, ETH rejection, accounting, fuzz.
 cd contracts && forge test -vv
 
-# 15 agent checks: keccak vectors, pure-JS fallback vs native, address vectors,
-# sign/recover, the canonical EIP-155 vector, ABI selectors, amount/date parsing.
+# 23 agent checks: keccak vectors, pure-JS fallback vs native, address vectors,
+# sign/recover, the canonical EIP-155 vector, ABI selectors, amount/date parsing,
+# and the spend-policy boundary cases.
 node agent/test/unit.mjs
 
-# 29 end-to-end checks against anvil: deploy, fund, create, status, approve+pay,
-# double-pay rejection, list, refund, cancel, dry-run, validation errors.
+# 34 end-to-end checks against anvil: deploy, fund, create, status, spend-cap
+# refusal, approve+pay, double-pay rejection, list, refund, cancel, dry-run,
+# validation errors.
 node agent/test/e2e-local.mjs
 
 # 11 browser checks: connect, create, load, approve+pay, refund, no console errors.
 node web/test/e2e.mjs
 ```
-
-The end-to-end scripts use anvil's unlocked dev account to deploy and a freshly generated random
-key for the signer. The key is never printed, never written to disk, and is discarded when the
-process exits. No public network is touched.
 
 `forge test -vv` summary from the verified run:
 
@@ -636,6 +811,10 @@ process exits. No public network is touched.
 Ran 41 tests for test/AevumPay.t.sol:AevumPayTest
 Suite result: ok. 41 passed; 0 failed; 0 skipped
 ```
+
+The end-to-end scripts use anvil's unlocked dev account to deploy and a freshly generated random
+key for the signer. The key is never printed, never written to disk, and is discarded when the
+process exits. No public network is touched.
 
 ---
 

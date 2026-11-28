@@ -1054,6 +1054,16 @@ pre .c {
 .footer-links {
   display: flex;
   gap: 16px;
+  flex-wrap: wrap;
+}
+.footer-links a {
+  color: var(--muted);
+  text-decoration: none;
+  border-bottom: 1px solid transparent;
+}
+.footer-links a:hover {
+  color: var(--accent);
+  border-bottom-color: var(--line-strong);
 }
 
 /* ------------------------------------------------------------------ toasts */
