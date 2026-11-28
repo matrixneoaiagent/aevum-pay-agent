@@ -7,6 +7,8 @@ one verified contract, a web UI for humans, and a zero-dependency CLI for agents
 
 <sub>`Aevum Builder Challenge #1` · [DoraHacks build 52170](https://dorahacks.io/build/52170) · MIT · testnet only</sub>
 
+<sub>41 Foundry tests · 23 agent checks · 34 CLI e2e · 11 browser e2e · 14/14 live deployment checks</sub>
+
 ---
 
 ## What you see in 30 seconds
