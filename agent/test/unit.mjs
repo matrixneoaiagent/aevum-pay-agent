@@ -10,6 +10,12 @@ import { aevumArtifact } from "../lib/aevum.mjs";
 import { formatUnits, parseDue, parseUnits, statusName } from "../lib/format.mjs";
 import { keccak256, keccak256Js } from "../lib/keccak.mjs";
 import {
+  SPEND_POLICY_ERROR,
+  describeRefusal,
+  evaluateSpend,
+  parseSpendCap,
+} from "../lib/policy.mjs";
+import {
   privateKeyToAddress,
   recoverAddress,
   selfTest,
@@ -161,6 +167,75 @@ test("parseDue handles durations, ISO dates and none", () => {
 test("status names", () => {
   assert.equal(statusName(0), "Unpaid");
   assert.equal(statusName(3), "Refunded");
+});
+
+console.log("spend policy");
+test("no cap configured means unlimited", () => {
+  assert.equal(parseSpendCap(undefined, 6), null);
+  assert.equal(parseSpendCap("", 6), null);
+  const verdict = evaluateSpend({ amountRaw: 999_000_000n, capRaw: null, decimals: 6, symbol: "tUSD8" });
+  assert.equal(verdict.allowed, true);
+  assert.equal(verdict.capped, false);
+  assert.equal(verdict.cap, null);
+});
+test("cap parses to base units", () => {
+  assert.equal(parseSpendCap("2.5", 6), 2_500_000n);
+  assert.equal(parseSpendCap("0.000001", 6), 1n);
+  assert.equal(parseSpendCap("10", 6), 10_000_000n);
+});
+test("invalid caps are rejected", () => {
+  assert.throws(() => parseSpendCap("0", 6), /not a valid cap/);
+  assert.throws(() => parseSpendCap("-1", 6), /not a valid cap/);
+  assert.throws(() => parseSpendCap("1.1234567", 6), /not a valid cap/);
+  assert.throws(() => parseSpendCap("abc", 6), /not a valid cap/);
+});
+test("amount below the cap is allowed", () => {
+  const verdict = evaluateSpend({
+    amountRaw: 1_000_000n,
+    capRaw: 2_500_000n,
+    decimals: 6,
+    symbol: "tUSD8",
+    source: "MAX_SPEND_TUSD8",
+  });
+  assert.equal(verdict.allowed, true);
+  assert.equal(verdict.amount, "1");
+  assert.equal(verdict.cap, "2.5");
+  assert.equal(verdict.remaining, "1.5");
+});
+test("amount equal to the cap is allowed", () => {
+  const verdict = evaluateSpend({ amountRaw: 2_500_000n, capRaw: 2_500_000n, decimals: 6, symbol: "tUSD8" });
+  assert.equal(verdict.allowed, true);
+  assert.equal(verdict.remaining, "0");
+});
+test("amount above the cap is refused", () => {
+  const verdict = evaluateSpend({
+    amountRaw: 12_500_000n,
+    capRaw: 2_500_000n,
+    decimals: 6,
+    symbol: "tUSD8",
+  });
+  assert.equal(verdict.allowed, false);
+  assert.equal(verdict.amount, "12.5");
+  assert.equal(verdict.cap, "2.5");
+  assert.equal(verdict.remaining, "0");
+});
+test("refusal explains what happened and that nothing was signed", () => {
+  const verdict = evaluateSpend({
+    amountRaw: 12_500_000n,
+    capRaw: 2_500_000n,
+    decimals: 6,
+    symbol: "tUSD8",
+    source: "--max-amount",
+  });
+  const message = describeRefusal(verdict, 7);
+  assert.match(message, /invoice #7/);
+  assert.match(message, /12\.5 tUSD8/);
+  assert.match(message, /2\.5 tUSD8 cap/);
+  assert.match(message, /--max-amount/);
+  assert.match(message, /Nothing was signed or broadcast/);
+});
+test("policy error has a stable machine-readable name", () => {
+  assert.equal(SPEND_POLICY_ERROR, "SpendPolicyExceeded");
 });
 
 console.log(`\n${passed} unit checks passed.`);

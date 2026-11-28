@@ -223,9 +223,29 @@ async function main() {
     check("status memo", status.json.invoice.memo === "E2E invoice");
     check("status payable", status.json.invoice.payable === true);
 
-    // 5. pay (auto-approve)
-    console.log("\n[5] pay");
-    const paid = await runCli(["pay", "--id", invoiceId], env);
+    // 5. spend policy refuses an over-cap invoice without signing
+    console.log("\n[5] spend policy");
+    const capped = await runCli(["pay", "--id", invoiceId, "--max-amount", "1"], env);
+    check(
+      "over-cap pay refused",
+      capped.code === 1 && /spend policy/.test(capped.json.error.message),
+      capped.json.error?.message,
+    );
+    check("policy error type", capped.json.error.type === "policy", capped.json.error.type);
+    check(
+      "policy details in receipt",
+      capped.json.error.policy?.allowed === false &&
+        capped.json.error.policy?.cap === "1" &&
+        capped.json.error.policy?.amount === "12.5",
+    );
+    const stillUnpaid = await runCli(["status", "--id", invoiceId], env);
+    check("over-cap pay left invoice Unpaid", stillUnpaid.json.invoice.status === "Unpaid");
+    const stillBalance = await runCli(["balance"], env);
+    check("over-cap pay moved no funds", stillBalance.json.token.balance === "1000");
+
+    // 6. pay (auto-approve) — the cap is raised above the invoice amount
+    console.log("\n[6] pay");
+    const paid = await runCli(["pay", "--id", invoiceId, "--max-amount", "20"], env);
     assert.equal(paid.code, 0, JSON.stringify(paid.json));
     check("approval tx recorded", Array.isArray(paid.json.approval) && paid.json.approval.length === 1);
     check("paid status", paid.json.invoice.status === "Paid");
@@ -235,27 +255,27 @@ async function main() {
     const afterPay = await runCli(["balance"], env);
     check("balance after pay", afterPay.json.token.balance === "987.5", afterPay.json.token.balance);
 
-    // 6. double pay must fail
-    console.log("\n[6] double pay");
+    // 7. double pay must fail
+    console.log("\n[7] double pay");
     const doublePay = await runCli(["pay", "--id", invoiceId], env);
     check("double pay rejected", doublePay.code === 1 && /not Unpaid/.test(doublePay.json.error.message));
 
-    // 7. list
-    console.log("\n[7] list");
+    // 8. list
+    console.log("\n[8] list");
     const list = await runCli(["list"], env);
     check("list returns invoice", list.json.invoices.length === 1);
     check("list merchant filter", list.json.merchant.toLowerCase() === signer.toLowerCase());
 
-    // 8. refund
-    console.log("\n[8] refund");
+    // 9. refund
+    console.log("\n[9] refund");
     const refunded = await runCli(["refund", "--id", invoiceId], env);
     assert.equal(refunded.code, 0, JSON.stringify(refunded.json));
     check("refunded status", refunded.json.invoice.status === "Refunded");
     const afterRefund = await runCli(["balance"], env);
     check("balance after refund", afterRefund.json.token.balance === "1000", afterRefund.json.token.balance);
 
-    // 9. cancel flow
-    console.log("\n[9] cancel");
+    // 10. cancel flow
+    console.log("\n[10] cancel");
     const second = await runCli(["create", "--amount", "3", "--memo", "cancel me"], env);
     const secondId = second.json.invoice.id;
     const cancelled = await runCli(["cancel", "--id", secondId], env);
@@ -263,8 +283,8 @@ async function main() {
     const payCancelled = await runCli(["pay", "--id", secondId], env);
     check("pay cancelled rejected", payCancelled.code === 1 && /Cancelled/.test(payCancelled.json.error.message));
 
-    // 10. dry run does not broadcast
-    console.log("\n[10] dry run");
+    // 11. dry run does not broadcast
+    console.log("\n[11] dry run");
     const before = await runCli(["status", "--id", secondId], env);
     const dry = await runCli(["create", "--amount", "1", "--memo", "dry", "--dry-run"], env);
     check("dry run flagged", dry.json.dryRun === true);
@@ -273,8 +293,8 @@ async function main() {
     check("dry run did not create", countAfterDry.json.totalInvoices === 2, String(countAfterDry.json.totalInvoices));
     assert.equal(before.json.invoice.id, secondId);
 
-    // 11. validation errors
-    console.log("\n[11] validation");
+    // 12. validation errors
+    console.log("\n[12] validation");
     const zero = await runCli(["create", "--amount", "0", "--memo", "zero"], env);
     check("zero amount rejected", zero.code !== 0);
     const badMemo = await runCli(["create", "--amount", "1", "--memo", "x".repeat(513)], env);
@@ -282,7 +302,7 @@ async function main() {
     const missing = await runCli(["status", "--id", "999"], env);
     check("unknown id rejected", missing.code === 1 && /InvoiceNotFound/.test(missing.json.error.message));
 
-    // 12. signer sanity: address is not a secret and matches
+    // 13. signer sanity: address is not a secret and matches
     assert.equal(keccak256("x").length, 32);
 
     console.log(`\nAll ${checks.length} end-to-end checks passed.`);

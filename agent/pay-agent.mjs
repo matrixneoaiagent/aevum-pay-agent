@@ -16,8 +16,13 @@ import {
   networkSummary,
 } from "./lib/config.mjs";
 import { bigintReplacer, formatUnits, parseDue, parseUnits } from "./lib/format.mjs";
+import {
+  describeRefusal,
+  evaluateSpend,
+  parseSpendCap,
+} from "./lib/policy.mjs";
 
-const VERSION = "1.0.0";
+const VERSION = "1.1.0";
 
 const WRITE_COMMANDS = new Set(["create", "pay", "cancel", "refund"]);
 
@@ -47,20 +52,22 @@ USAGE
 
 COMMANDS
   create    --amount <tUSD8> --memo <text> [--due <iso|unix> | --due-in 7d]
-  pay       --id <n> [--dry-run]
+  pay       --id <n> [--dry-run] [--max-amount <tUSD8>]
   status    --id <n>
   list      [--all | --merchant <address>] [--limit 20] [--max-scan 500]
   cancel    --id <n>
   refund    --id <n>
   balance   [--of <address>]
+  policy    [--id <n>] [--max-amount <tUSD8>]
   doctor
   help | --help
   version
 
 OPTIONS
-  --dry-run     Simulate the write with eth_call; do not broadcast.
-  --json        Accepted for compatibility; output is always JSON.
-  --quiet       Suppress progress lines on stderr.
+  --dry-run       Simulate the write with eth_call; do not broadcast.
+  --max-amount    Spend cap for this call, in tUSD8 (overrides MAX_SPEND_TUSD8).
+  --json          Accepted for compatibility; output is always JSON.
+  --quiet         Suppress progress lines on stderr.
 
 ENVIRONMENT
   PRIVATE_KEY         Testnet-only signer key (never commit; agent/.env works).
@@ -70,13 +77,16 @@ ENVIRONMENT
   CHAIN_ID            Default 44005 (verified against the RPC on every run).
   EXPLORER_URL        Default https://explorer-test.qday.info
   TX_TIMEOUT_MS       Receipt wait, default 180000.
+  MAX_SPEND_TUSD8     Hard cap for the pay command; over-cap invoices are refused unsigned.
 
 EXAMPLES
   node agent/pay-agent.mjs doctor
   node agent/pay-agent.mjs create --amount 2.5 --memo "Landing page" --due-in 7d
   node agent/pay-agent.mjs pay --id 1
+  node agent/pay-agent.mjs pay --id 1 --max-amount 0.5
   node agent/pay-agent.mjs status --id 1
   node agent/pay-agent.mjs list --limit 10
+  node agent/pay-agent.mjs policy --id 1
 `;
 
 // ---------------------------------------------------------------------------
@@ -167,6 +177,18 @@ function networkBlock(config) {
   };
 }
 
+/**
+ * Resolve the spend cap for this invocation: the flag wins over the env var.
+ * Returns null when the operator configured no cap.
+ */
+function resolveSpendCap(config, flags) {
+  const fromFlag = flags["max-amount"] !== undefined;
+  const raw = fromFlag ? flags["max-amount"] : process.env.MAX_SPEND_TUSD8;
+  const source = fromFlag ? "--max-amount" : "MAX_SPEND_TUSD8";
+  const capRaw = parseSpendCap(raw, config.token.decimals, { source });
+  return { capRaw, source: capRaw === null ? null : source };
+}
+
 async function cmdCreate(client, config, flags) {
   const signer = client.requireSigner();
   if (flags.amount === undefined) usageError("--amount is required", "Example: --amount 2.5");
@@ -239,6 +261,24 @@ async function cmdPay(client, config, flags) {
   }
 
   const amount = BigInt(invoice.amountRaw);
+
+  // Policy gate: refuse before any approval, signature or broadcast.
+  const { capRaw, source } = resolveSpendCap(config, flags);
+  const policy = evaluateSpend({
+    amountRaw: amount,
+    capRaw,
+    decimals: config.token.decimals,
+    symbol: config.token.symbol,
+    source,
+  });
+  if (!policy.allowed) {
+    log(`✗ ${describeRefusal(policy, id)}`);
+    const error = new Error(describeRefusal(policy, id));
+    error.policy = true;
+    error.policyDetail = policy;
+    throw error;
+  }
+
   const [allowance, balance] = await Promise.all([
     client.currentAllowance(),
     client.tokenBalance(signer.address),
@@ -266,6 +306,7 @@ async function cmdPay(client, config, flags) {
       network: networkBlock(config),
       payer: signer.address,
       invoice,
+      policy,
       wouldApprove:
         allowanceNow >= amount
           ? null
@@ -316,6 +357,7 @@ async function cmdPay(client, config, flags) {
     network: networkBlock(config),
     payer: signer.address,
     invoice: updated,
+    policy,
     approval: approvals.length > 0 ? approvals : null,
     tx,
     explorerUrl: tx.explorerUrl,
@@ -435,6 +477,46 @@ async function cmdRefund(client, config, flags) {
   });
 }
 
+async function cmdPolicy(client, config, flags) {
+  const { capRaw, source } = resolveSpendCap(config, flags);
+  const policy = {
+    capped: capRaw !== null,
+    cap: capRaw === null ? null : formatUnits(capRaw, config.token.decimals),
+    capRaw: capRaw === null ? null : capRaw.toString(),
+    source: capRaw === null ? null : source,
+    symbol: config.token.symbol,
+    contract: config.contractAddress,
+    note:
+      capRaw === null
+        ? "No cap configured. Set MAX_SPEND_TUSD8 or pass --max-amount to bound autonomous payments."
+        : "pay refuses any invoice above this cap before signing or broadcasting.",
+  };
+
+  if (flags.id === undefined) {
+    printJson({ ok: true, action: "policy", network: networkBlock(config), policy });
+    return;
+  }
+
+  const id = parseId(flags);
+  const invoice = await client.getInvoice(id);
+  const verdict = evaluateSpend({
+    amountRaw: invoice.amountRaw,
+    capRaw,
+    decimals: config.token.decimals,
+    symbol: config.token.symbol,
+    source,
+  });
+
+  printJson({
+    ok: true,
+    action: "policy",
+    network: networkBlock(config),
+    policy,
+    invoice,
+    verdict,
+  });
+}
+
 async function cmdBalance(client, config, flags) {
   const address = flags.of ?? config.signer?.address;
   if (!address) {
@@ -544,6 +626,19 @@ async function cmdDoctor(config) {
     record("signer", "warn", "PRIVATE_KEY not set (read-only mode)");
   }
 
+  try {
+    const cap = resolveSpendCap(config, {});
+    record(
+      "spendCap",
+      cap.capRaw === null ? "warn" : "ok",
+      cap.capRaw === null
+        ? "MAX_SPEND_TUSD8 is not set (unbounded pay for this key)"
+        : `${formatUnits(cap.capRaw, config.token.decimals)} ${config.token.symbol} per payment`,
+    );
+  } catch (error) {
+    record("spendCap", "error", error.message);
+  }
+
   printJson({
     ok: checks.every((check) => check.status !== "error") && chainOk,
     action: "doctor",
@@ -579,6 +674,7 @@ async function run() {
     "cancel",
     "refund",
     "balance",
+    "policy",
     "doctor",
   ]);
   if (!known.has(command)) {
@@ -617,6 +713,8 @@ async function run() {
       return cmdRefund(client, config, flags);
     case "balance":
       return cmdBalance(client, config, flags);
+    case "policy":
+      return cmdPolicy(client, config, flags);
     case "doctor":
       return cmdDoctor(config);
     default:
@@ -628,10 +726,17 @@ run().catch((error) => {
   const payload = {
     ok: false,
     error: {
-      type: error.usage ? "usage" : error instanceof ConfigError ? "config" : "runtime",
+      type: error.usage
+        ? "usage"
+        : error instanceof ConfigError
+          ? "config"
+          : error.policy
+            ? "policy"
+            : "runtime",
       message: error.message,
       ...(error.hint ? { hint: error.hint } : {}),
       ...(error.txHash ? { txHash: error.txHash } : {}),
+      ...(error.policyDetail ? { policy: error.policyDetail } : {}),
     },
   };
   printJson(payload);
